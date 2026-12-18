@@ -1,0 +1,1 @@
+/Users/kuzmich/src/qemu-0.9.1/qemu-0.9.1/Makefile.target

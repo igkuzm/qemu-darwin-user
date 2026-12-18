@@ -1,0 +1,1159 @@
+=head1 NAME
+
+qemu-doc - QEMU Emulator User Documentation
+
+=head1 SYNOPSIS
+
+usage: qemu [options] [I<disk_image>]
+
+=head1 DESCRIPTION
+
+
+The QEMU PC System emulator simulates the
+following peripherals:
+
+
+=over 4
+
+
+=item -
+
+i440FX host PCI bridge and PIIX3 PCI to ISA bridge
+
+=item -
+
+Cirrus CLGD 5446 PCI VGA card or dummy VGA card with Bochs VESA
+extensions (hardware level, including all non standard modes).
+
+=item -
+
+PS/2 mouse and keyboard
+
+=item -
+
+2 PCI IDE interfaces with hard disk and CD-ROM support
+
+=item -
+
+Floppy disk
+
+=item -
+
+PCI/ISA PCI network adapters
+
+=item -
+
+Serial ports
+
+=item -
+
+Creative SoundBlaster 16 sound card
+
+=item -
+
+ENSONIQ AudioPCI ES1370 sound card
+
+=item -
+
+Adlib(OPL2) - Yamaha YM3812 compatible chip
+
+=item -
+
+PCI UHCI USB controller and a virtual USB hub.
+
+=back
+
+
+SMP is supported with up to 255 CPUs.
+
+Note that adlib is only available when QEMU was configured with
+-enable-adlib
+
+QEMU uses the PC BIOS from the Bochs project and the Plex86/Bochs LGPL
+VGA BIOS.
+
+QEMU uses YM3812 emulation by Tatsuyuki Satoh.
+
+
+=head1 OPTIONS
+
+I<disk_image> is a raw hard disk image for IDE hard disk 0.
+
+General options:
+
+=over 4
+
+
+=item B<-M> I<machine>
+
+Select the emulated I<machine> (C<-M ?> for list)
+
+
+=item B<-fda> I<file>
+
+
+=item B<-fdb> I<file>
+
+Use I<file> as floppy disk 0/1 image. You can
+use the host floppy by using F</dev/fd0> as filename.
+
+
+=item B<-hda> I<file>
+
+
+=item B<-hdb> I<file>
+
+
+=item B<-hdc> I<file>
+
+
+=item B<-hdd> I<file>
+
+Use I<file> as hard disk 0, 1, 2 or 3 image.
+
+
+=item B<-cdrom> I<file>
+
+Use I<file> as CD-ROM image (you cannot use B<-hdc> and
+B<-cdrom> at the same time). You can use the host CD-ROM by
+using F</dev/cdrom> as filename.
+
+
+=item B<-drive> I<option>B<[,>I<option>B<[,>I<option>B<[,...]]]>
+
+
+Define a new drive. Valid options are:
+
+
+=over 4
+
+
+=item C<file=I<file>>
+
+This option defines which disk image to use with
+this drive.
+
+=item C<if=I<interface>>
+
+This option defines on which type on interface the drive is connected.
+Available types are: ide, scsi, sd, mtd, floppy, pflash.
+
+=item C<bus=I<bus>,unit=I<unit>>
+
+These options define where is connected the drive by defining the bus number and
+the unit id.
+
+=item C<index=I<index>>
+
+This option defines where is connected the drive by using an index in the list
+of available connectors of a given interface type.
+
+=item C<media=I<media>>
+
+This option defines the type of the media: disk or cdrom.
+
+=item C<cyls=I<c>,heads=I<h>,secs=I<s>[,trans=I<t>]>
+
+These options have the same definition as they have in B<-hdachs>.
+
+=item C<snapshot=I<snapshot>>
+
+I<snapshot> is "on" or "off" and allows to enable snapshot for given drive (see B<-snapshot>).
+
+=item C<cache=I<cache>>
+
+I<cache> is "on" or "off" and allows to disable host cache to access data.
+
+=back
+
+
+Instead of B<-cdrom> you can use:
+	
+	qemu -drive file=file,index=2,media=cdrom
+
+
+Instead of B<-hda>, B<-hdb>, B<-hdc>, B<-hdd>, you can
+use:
+	
+	qemu -drive file=file,index=0,media=disk
+	qemu -drive file=file,index=1,media=disk
+	qemu -drive file=file,index=2,media=disk
+	qemu -drive file=file,index=3,media=disk
+
+
+You can connect a CDROM to the slave of ide0:
+	
+	qemu -drive file=file,if=ide,index=1,media=cdrom
+
+
+If you don't specify the "file=" argument, you define an empty drive:
+	
+	qemu -drive if=ide,index=1,media=cdrom
+
+
+You can connect a SCSI disk with unit ID 6 on the bus #0:
+	
+	qemu -drive file=file,if=scsi,bus=0,unit=6
+
+
+Instead of B<-fda>, B<-fdb>, you can use:
+	
+	qemu -drive file=file,index=0,if=floppy
+	qemu -drive file=file,index=1,if=floppy
+
+
+By default, I<interface> is "ide" and I<index> is automatically
+incremented:
+	
+	qemu -drive file=a -drive file=b"
+
+is interpreted like:
+	
+	qemu -hda a -hdb b
+
+
+
+=item B<-boot [a|c|d|n]>
+
+Boot on floppy (a), hard disk (c), CD-ROM (d), or Etherboot (n). Hard disk boot
+is the default.
+
+
+=item B<-snapshot>
+
+Write to temporary files instead of disk image files. In this case,
+the raw disk image you use is not written back. You can however force
+the write back by pressing B<C-a s>.
+
+
+=item B<-no-fd-bootchk>
+
+Disable boot signature checking for floppy disks in Bochs BIOS. It may
+be needed to boot from old floppy disks.
+
+
+=item B<-m> I<megs>
+
+Set virtual RAM size to I<megs> megabytes. Default is 128 MiB.
+
+
+=item B<-smp> I<n>
+
+Simulate an SMP system with I<n> CPUs. On the PC target, up to 255
+CPUs are supported. On Sparc32 target, Linux limits the number of usable CPUs
+to 4.
+
+
+=item B<-audio-help>
+
+
+Will show the audio subsystem help: list of drivers, tunable
+parameters.
+
+
+=item B<-soundhw> I<card1>B<[,>I<card2>B<,...] or -soundhw all>
+
+
+Enable audio and selected sound hardware. Use ? to print all
+available sound hardware.
+
+	
+	qemu -soundhw sb16,adlib hda
+	qemu -soundhw es1370 hda
+	qemu -soundhw all hda
+	qemu -soundhw ?
+
+
+
+=item B<-localtime>
+
+Set the real time clock to local time (the default is to UTC
+time). This option is needed to have correct date in MS-DOS or
+Windows.
+
+
+=item B<-startdate> I<date>
+
+Set the initial date of the real time clock. Valid format for
+I<date> are: C<now> or C<2006-06-17T16:01:21> or
+C<2006-06-17>. The default value is C<now>.
+
+
+=item B<-pidfile> I<file>
+
+Store the QEMU process PID in I<file>. It is useful if you launch QEMU
+from a script.
+
+
+=item B<-daemonize>
+
+Daemonize the QEMU process after initialization.  QEMU will not detach from
+standard IO until it is ready to receive connections on any of its devices.
+This option is a useful way for external programs to launch QEMU without having
+to cope with initialization race conditions.
+
+
+=item B<-win2k-hack>
+
+Use it when installing Windows 2000 to avoid a disk full bug. After
+Windows 2000 is installed, you no longer need this option (this option
+slows down the IDE transfers).
+
+
+=item B<-option-rom> I<file>
+
+Load the contents of I<file> as an option ROM.
+This option is useful to load things like EtherBoot.
+
+
+=item B<-name> I<name>
+
+Sets the I<name> of the guest.
+This name will be display in the SDL window caption.
+The I<name> will also be used for the VNC server.
+
+
+=back
+
+
+Display options:
+
+=over 4
+
+
+
+=item B<-nographic>
+
+
+Normally, QEMU uses SDL to display the VGA output. With this option,
+you can totally disable graphical output so that QEMU is a simple
+command line application. The emulated serial port is redirected on
+the console. Therefore, you can still use QEMU to debug a Linux kernel
+with a serial console.
+
+
+=item B<-no-frame>
+
+
+Do not use decorations for SDL windows and start them using the whole
+available screen space. This makes the using QEMU in a dedicated desktop
+workspace more convenient.
+
+
+=item B<-full-screen>
+
+Start in full screen.
+
+
+=item B<-vnc> I<display>B<[,>I<option>B<[,>I<option>B<[,...]]]>
+
+
+Normally, QEMU uses SDL to display the VGA output.  With this option,
+you can have QEMU listen on VNC display I<display> and redirect the VGA
+display over the VNC session.  It is very useful to enable the usb
+tablet device when using this option (option B<-usbdevice
+tablet>). When using the VNC display, you must use the B<-k>
+parameter to set the keyboard layout if you are not using en-us. Valid
+syntax for the I<display> is
+
+
+=over 4
+
+
+
+=item C<I<interface>:I<d>>
+
+
+TCP connections will only be allowed from I<interface> on display I<d>.
+By convention the TCP port is 5900+I<d>. Optionally, I<interface> can
+be omitted in which case the server will bind to all interfaces.
+
+
+=item C<I<unix>:I<path>>
+
+
+Connections will be allowed over UNIX domain sockets where I<path> is the
+location of a unix socket to listen for connections on.
+
+
+=item C<none>
+
+
+VNC is initialized by not started. The monitor C<change> command can be used
+to later start the VNC server.
+
+
+=back
+
+
+Following the I<display> value there may be one or more I<option> flags
+separated by commas. Valid options are
+
+
+=over 4
+
+
+
+=item C<password>
+
+
+Require that password based authentication is used for client connections.
+The password must be set separately using the C<change> command in the
+@ref{pcsys_monitor}
+
+
+=item C<tls>
+
+
+Require that client use TLS when communicating with the VNC server. This
+uses anonymous TLS credentials so is susceptible to a man-in-the-middle
+attack. It is recommended that this option be combined with either the
+I<x509> or I<x509verify> options.
+
+
+=item C<x509=I</path/to/certificate/dir>>
+
+
+Valid if B<tls> is specified. Require that x509 credentials are used
+for negotiating the TLS session. The server will send its x509 certificate
+to the client. It is recommended that a password be set on the VNC server
+to provide authentication of the client when this is used. The path following
+this option specifies where the x509 certificates are to be loaded from.
+See the @ref{vnc_security} section for details on generating certificates.
+
+
+=item C<x509verify=I</path/to/certificate/dir>>
+
+
+Valid if B<tls> is specified. Require that x509 credentials are used
+for negotiating the TLS session. The server will send its x509 certificate
+to the client, and request that the client send its own x509 certificate.
+The server will validate the client's certificate against the CA certificate,
+and reject clients when validation fails. If the certificate authority is
+trusted, this is a sufficient authentication mechanism. You may still wish
+to set a password on the VNC server as a second authentication layer. The
+path following this option specifies where the x509 certificates are to
+be loaded from. See the @ref{vnc_security} section for details on generating
+certificates.
+
+
+=back
+
+
+
+=item B<-k> I<language>
+
+
+Use keyboard layout I<language> (for example C<fr> for
+French). This option is only needed where it is not easy to get raw PC
+keycodes (e.g. on Macs, with some X11 servers or with a VNC
+display). You don't normally need to use it on PC/Linux or PC/Windows
+hosts.
+
+The available layouts are:
+	
+	ar  de-ch  es  fo     fr-ca  hu  ja  mk     no  pt-br  sv
+	da  en-gb  et  fr     fr-ch  is  lt  nl     pl  ru     th
+	de  en-us  fi  fr-be  hr     it  lv  nl-be  pt  sl     tr
+
+
+The default is C<en-us>.
+
+
+=back
+
+
+USB options:
+
+=over 4
+
+
+
+=item B<-usb>
+
+Enable the USB driver (will be the default soon)
+
+
+=item B<-usbdevice> I<devname>
+
+Add the USB device I<devname>. 
+
+=back
+
+
+Network options:
+
+
+=over 4
+
+
+
+=item B<-net nic[,vlan=>I<n>B<][,macaddr=>I<addr>B<][,model=>I<type>B<]>
+
+Create a new Network Interface Card and connect it to VLAN I<n> (I<n>
+= 0 is the default). The NIC is an ne2k_pci by default on the PC
+target. Optionally, the MAC address can be changed. If no
+B<-net> option is specified, a single NIC is created.
+Qemu can emulate several different models of network card.
+Valid values for I<type> are
+C<i82551>, C<i82557b>, C<i82559er>,
+C<ne2k_pci>, C<ne2k_isa>, C<pcnet>, C<rtl8139>,
+C<smc91c111>, C<lance> and C<mcf_fec>.
+Not all devices are supported on all targets.  Use -net nic,model=?
+for a list of available devices for your target.
+
+
+=item B<-net user[,vlan=>I<n>B<][,hostname=>I<name>B<]>
+
+Use the user mode network stack which requires no administrator
+privilege to run.  B<hostname=name> can be used to specify the client
+hostname reported by the builtin DHCP server.
+
+
+=item B<-net tap[,vlan=>I<n>B<][,fd=>I<h>B<][,ifname=>I<name>B<][,script=>I<file>B<]>
+
+Connect the host TAP network interface I<name> to VLAN I<n> and
+use the network script I<file> to configure it. The default
+network script is F</etc/qemu-ifup>. Use B<script=no> to
+disable script execution. If I<name> is not
+provided, the OS automatically provides one. B<fd>=I<h> can be
+used to specify the handle of an already opened host TAP interface. Example:
+
+	
+	qemu linux.img -net nic -net tap
+
+
+More complicated example (two NICs, each one connected to a TAP device)
+	
+	qemu linux.img -net nic,vlan=0 -net tap,vlan=0,ifname=tap0 \
+	               -net nic,vlan=1 -net tap,vlan=1,ifname=tap1
+
+
+
+
+=item B<-net socket[,vlan=>I<n>B<][,fd=>I<h>B<][,listen=[>I<host>B<]:>I<port>B<][,connect=>I<host>B<:>I<port>B<]>
+
+
+Connect the VLAN I<n> to a remote VLAN in another QEMU virtual
+machine using a TCP socket connection. If B<listen> is
+specified, QEMU waits for incoming connections on I<port>
+(I<host> is optional). B<connect> is used to connect to
+another QEMU instance using the B<listen> option. B<fd>=I<h>
+specifies an already opened TCP socket.
+
+Example:
+	
+	# launch a first QEMU instance
+	qemu linux.img -net nic,macaddr=52:54:00:12:34:56 \
+	               -net socket,listen=:1234
+	# connect the VLAN 0 of this instance to the VLAN 0
+	# of the first instance
+	qemu linux.img -net nic,macaddr=52:54:00:12:34:57 \
+	               -net socket,connect=127.0.0.1:1234
+
+
+
+=item B<-net socket[,vlan=>I<n>B<][,fd=>I<h>B<][,mcast=>I<maddr>B<:>I<port>B<]>
+
+
+Create a VLAN I<n> shared with another QEMU virtual
+machines using a UDP multicast socket, effectively making a bus for
+every QEMU with same multicast address I<maddr> and I<port>.
+NOTES:
+
+=over 4
+
+
+=item 1.
+
+Several QEMU can be running on different hosts and share same bus (assuming
+correct multicast setup for these hosts).
+
+=item 2.
+
+mcast support is compatible with User Mode Linux (argument B<eth>I<N>B<=mcast>), see
+E<lt>B<http://user-mode-linux.sf.net>E<gt>.
+
+=item 3.
+
+Use B<fd=h> to specify an already opened UDP multicast socket.
+
+=back
+
+
+Example:
+	
+	# launch one QEMU instance
+	qemu linux.img -net nic,macaddr=52:54:00:12:34:56 \
+	               -net socket,mcast=230.0.0.1:1234
+	# launch another QEMU instance on same "bus"
+	qemu linux.img -net nic,macaddr=52:54:00:12:34:57 \
+	               -net socket,mcast=230.0.0.1:1234
+	# launch yet another QEMU instance on same "bus"
+	qemu linux.img -net nic,macaddr=52:54:00:12:34:58 \
+	               -net socket,mcast=230.0.0.1:1234
+
+
+Example (User Mode Linux compat.):
+	
+	# launch QEMU instance (note mcast address selected
+	# is UML's default)
+	qemu linux.img -net nic,macaddr=52:54:00:12:34:56 \
+	               -net socket,mcast=239.192.168.1:1102
+	# launch UML
+	/path/to/linux ubd0=/path/to/root_fs eth0=mcast
+
+
+
+=item B<-net none>
+
+Indicate that no network devices should be configured. It is used to
+override the default configuration (B<-net nic -net user>) which
+is activated if no B<-net> options are provided.
+
+
+=item B<-tftp> I<dir>
+
+When using the user mode network stack, activate a built-in TFTP
+server. The files in I<dir> will be exposed as the root of a TFTP server.
+The TFTP client on the guest must be configured in binary mode (use the command
+C<bin> of the Unix TFTP client). The host IP address on the guest is as
+usual 10.0.2.2.
+
+
+=item B<-bootp> I<file>
+
+When using the user mode network stack, broadcast I<file> as the BOOTP
+filename.  In conjunction with B<-tftp>, this can be used to network boot
+a guest from a local directory.
+
+Example (using pxelinux):
+	
+	qemu -hda linux.img -boot n -tftp /path/to/tftp/files -bootp /pxelinux.0
+
+
+
+=item B<-smb> I<dir>
+
+When using the user mode network stack, activate a built-in SMB
+server so that Windows OSes can access to the host files in F<I<dir>>
+transparently.
+
+In the guest Windows OS, the line:
+	
+	10.0.2.4 smbserver
+
+must be added in the file F<C:\WINDOWS\LMHOSTS> (for windows 9x/Me)
+or F<C:\WINNT\SYSTEM32\DRIVERS\ETC\LMHOSTS> (Windows NT/2000).
+
+Then F<I<dir>> can be accessed in F<\\smbserver\qemu>.
+
+Note that a SAMBA server must be installed on the host OS in
+F</usr/sbin/smbd>. QEMU was tested successfully with smbd version
+2.2.7a from the Red Hat 9 and version 3.0.10-1.fc3 from Fedora Core 3.
+
+
+=item B<-redir [tcp|udp]:>I<host-port>B<:[>I<guest-host>B<]:>I<guest-port>
+
+
+When using the user mode network stack, redirect incoming TCP or UDP
+connections to the host port I<host-port> to the guest
+I<guest-host> on guest port I<guest-port>. If I<guest-host>
+is not specified, its value is 10.0.2.15 (default address given by the
+built-in DHCP server).
+
+For example, to redirect host X11 connection from screen 1 to guest
+screen 0, use the following:
+
+	
+	# on the host
+	qemu -redir tcp:6001::6000 [...]
+	# this host xterm should open in the guest X11 server
+	xterm -display :1
+
+
+To redirect telnet connections from host port 5555 to telnet port on
+the guest, use the following:
+
+	
+	# on the host
+	qemu -redir tcp:5555::23 [...]
+	telnet localhost 5555
+
+
+Then when you use on the host C<telnet localhost 5555>, you
+connect to the guest telnet server.
+
+
+=back
+
+
+Linux boot specific: When using these options, you can use a given
+Linux kernel without installing it in the disk image. It can be useful
+for easier testing of various kernels.
+
+
+=over 4
+
+
+
+=item B<-kernel> I<bzImage>
+
+Use I<bzImage> as kernel image.
+
+
+=item B<-append> I<cmdline>
+
+Use I<cmdline> as kernel command line
+
+
+=item B<-initrd> I<file>
+
+Use I<file> as initial ram disk.
+
+
+=back
+
+
+Debug/Expert options:
+
+=over 4
+
+
+
+=item B<-serial> I<dev>
+
+Redirect the virtual serial port to host character device
+I<dev>. The default device is C<vc> in graphical mode and
+C<stdio> in non graphical mode.
+
+This option can be used several times to simulate up to 4 serials
+ports.
+
+Use C<-serial none> to disable all serial ports.
+
+Available character devices are:
+
+=over 4
+
+
+=item C<vc[:WxH]>
+
+Virtual console. Optionally, a width and height can be given in pixel with
+	
+	vc:800x600
+
+It is also possible to specify width or height in characters:
+	
+	vc:80Cx24C
+
+
+=item C<pty>
+
+[Linux only] Pseudo TTY (a new PTY is automatically allocated)
+
+=item C<none>
+
+No device is allocated.
+
+=item C<null>
+
+void device
+
+=item C</dev/XXX>
+
+[Linux only] Use host tty, e.g. F</dev/ttyS0>. The host serial port
+parameters are set according to the emulated ones.
+
+=item C</dev/parportI<N>>
+
+[Linux only, parallel port only] Use host parallel port
+I<N>. Currently SPP and EPP parallel port features can be used.
+
+=item C<file:I<filename>>
+
+Write output to I<filename>. No character can be read.
+
+=item C<stdio>
+
+[Unix only] standard input/output
+
+=item C<pipe:I<filename>>
+
+name pipe I<filename>
+
+=item C<COMI<n>>
+
+[Windows only] Use host serial port I<n>
+
+=item C<udp:[I<remote_host>]:I<remote_port>[@[I<src_ip>]:I<src_port>]>
+
+This implements UDP Net Console.
+When I<remote_host> or I<src_ip> are not specified
+they default to C<0.0.0.0>.
+When not using a specified I<src_port> a random port is automatically chosen.
+
+If you just want a simple readonly console you can use C<netcat> or
+C<nc>, by starting qemu with: C<-serial udp::4555> and nc as:
+C<nc -u -l -p 4555>. Any time qemu writes something to that port it
+will appear in the netconsole session.
+
+If you plan to send characters back via netconsole or you want to stop
+and start qemu a lot of times, you should have qemu use the same
+source port each time by using something like C<-serial
+udp::4555@4556> to qemu. Another approach is to use a patched
+version of netcat which can listen to a TCP port and send and receive
+characters via udp.  If you have a patched version of netcat which
+activates telnet remote echo and single char transfer, then you can
+use the following options to step up a netcat redirector to allow
+telnet on port 5555 to access the qemu port.
+
+=over 4
+
+
+=item C<Qemu Options:>
+
+-serial udp::4555@4556
+
+=item C<netcat options:>
+
+-u -P 4555 -L 0.0.0.0:4556 -t -p 5555 -I -T
+
+=item C<telnet options:>
+
+localhost 5555
+
+=back
+
+
+
+
+=item C<tcp:[I<host>]:I<port>[,I<server>][,nowait][,nodelay]>
+
+The TCP Net Console has two modes of operation.  It can send the serial
+I/O to a location or wait for a connection from a location.  By default
+the TCP Net Console is sent to I<host> at the I<port>.  If you use
+the I<server> option QEMU will wait for a client socket application
+to connect to the port before continuing, unless the C<nowait>
+option was specified.  The C<nodelay> option disables the Nagle buffering
+algorithm.  If I<host> is omitted, 0.0.0.0 is assumed. Only
+one TCP connection at a time is accepted. You can use C<telnet> to
+connect to the corresponding character device.
+
+=over 4
+
+
+=item C<Example to send tcp console to 192.168.0.2 port 4444>
+
+-serial tcp:192.168.0.2:4444
+
+=item C<Example to listen and wait on port 4444 for connection>
+
+-serial tcp::4444,server
+
+=item C<Example to not wait and listen on ip 192.168.0.100 port 4444>
+
+-serial tcp:192.168.0.100:4444,server,nowait
+
+=back
+
+
+
+=item C<telnet:I<host>:I<port>[,server][,nowait][,nodelay]>
+
+The telnet protocol is used instead of raw tcp sockets.  The options
+work the same as if you had specified C<-serial tcp>.  The
+difference is that the port acts like a telnet server or client using
+telnet option negotiation.  This will also allow you to send the
+MAGIC_SYSRQ sequence if you use a telnet that supports sending the break
+sequence.  Typically in unix telnet you do it with Control-] and then
+type "send break" followed by pressing the enter key.
+
+
+=item C<unix:I<path>[,server][,nowait]>
+
+A unix domain socket is used instead of a tcp socket.  The option works the
+same as if you had specified C<-serial tcp> except the unix domain socket
+I<path> is used for connections.
+
+
+=item C<mon:I<dev_string>>
+
+This is a special option to allow the monitor to be multiplexed onto
+another serial port.  The monitor is accessed with key sequence of
+B<Control-a> and then pressing B<c>. See monitor access
+@ref{pcsys_keys} in the -nographic section for more keys.
+I<dev_string> should be any one of the serial devices specified
+above.  An example to multiplex the monitor onto a telnet server
+listening on port 4444 would be:
+
+=over 4
+
+
+=item C<-serial mon:telnet::4444,server,nowait>
+
+
+=back
+
+
+
+=back
+
+
+
+=item B<-parallel> I<dev>
+
+Redirect the virtual parallel port to host device I<dev> (same
+devices as the serial port). On Linux hosts, F</dev/parportN> can
+be used to use hardware devices connected on the corresponding host
+parallel port.
+
+This option can be used several times to simulate up to 3 parallel
+ports.
+
+Use C<-parallel none> to disable all parallel ports.
+
+
+=item B<-monitor> I<dev>
+
+Redirect the monitor to host device I<dev> (same devices as the
+serial port).
+The default device is C<vc> in graphical mode and C<stdio> in
+non graphical mode.
+
+
+=item B<-echr numeric_ascii_value>
+
+Change the escape character used for switching to the monitor when using
+monitor and serial sharing.  The default is C<0x01> when using the
+C<-nographic> option.  C<0x01> is equal to pressing
+C<Control-a>.  You can select a different character from the ascii
+control keys where 1 through 26 map to Control-a through Control-z.  For
+instance you could use the either of the following to change the escape
+character to Control-t.
+
+=over 4
+
+
+=item C<-echr 0x14>
+
+
+=item C<-echr 20>
+
+
+=back
+
+
+
+=item B<-s>
+
+Wait gdb connection to port 1234.
+
+=item B<-p> I<port>
+
+Change gdb connection port.  I<port> can be either a decimal number
+to specify a TCP port, or a host device (same devices as the serial port).
+
+=item B<-S>
+
+Do not start CPU at startup (you must type 'c' in the monitor).
+
+=item B<-d>
+
+Output log in /tmp/qemu.log
+
+=item B<-hdachs> I<c>B<,>I<h>B<,>I<s>B<,[,>I<t>B<]>
+
+Force hard disk 0 physical geometry (1 E<lt>= I<c> E<lt>= 16383, 1 E<lt>=
+I<h> E<lt>= 16, 1 E<lt>= I<s> E<lt>= 63) and optionally force the BIOS
+translation mode (I<t>=none, lba or auto). Usually QEMU can guess
+all those parameters. This option is useful for old MS-DOS disk
+images.
+
+
+=item B<-L path>
+
+Set the directory for the BIOS, VGA BIOS and keymaps.
+
+
+=item B<-std-vga>
+
+Simulate a standard VGA card with Bochs VBE extensions (default is
+Cirrus Logic GD5446 PCI VGA). If your guest OS supports the VESA 2.0
+VBE extensions (e.g. Windows XP) and if you want to use high
+resolution modes (E<gt>= 1280x1024x16) then you should use this option.
+
+
+=item B<-no-acpi>
+
+Disable ACPI (Advanced Configuration and Power Interface) support. Use
+it if your guest OS complains about ACPI problems (PC target machine
+only).
+
+
+=item B<-no-reboot>
+
+Exit instead of rebooting.
+
+
+=item B<-loadvm file>
+
+Start right away with a saved state (C<loadvm> in monitor)
+
+
+=item B<-semihosting>
+
+Enable semihosting syscall emulation (ARM and M68K target machines only).
+
+On ARM this implements the "Angel" interface.
+On M68K this implements the "ColdFire GDB" interface used by libgloss.
+
+Note that this allows guest direct access to the host filesystem,
+so should only be used with trusted guest OS.
+
+=back
+
+
+
+During the graphical emulation, you can use the following keys:
+
+=over 4
+
+
+=item B<Ctrl-Alt-f>
+
+Toggle full screen
+
+
+=item B<Ctrl-Alt-n>
+
+Switch to virtual console 'n'. Standard console mappings are:
+
+=over 4
+
+
+=item I<1>
+
+Target system display
+
+=item I<2>
+
+Monitor
+
+=item I<3>
+
+Serial port
+
+=back
+
+
+
+=item B<Ctrl-Alt>
+
+Toggle mouse and keyboard grab.
+
+=back
+
+
+In the virtual consoles, you can use B<Ctrl-Up>, B<Ctrl-Down>,
+B<Ctrl-PageUp> and B<Ctrl-PageDown> to move in the back log.
+
+During emulation, if you are using the B<-nographic> option, use
+B<Ctrl-a h> to get terminal commands:
+
+
+=over 4
+
+
+=item B<Ctrl-a h>
+
+Print this help
+
+=item B<Ctrl-a x>
+
+Exit emulator
+
+=item B<Ctrl-a s>
+
+Save disk data back to file (if -snapshot)
+
+=item B<Ctrl-a t>
+
+toggle console timestamps
+
+=item B<Ctrl-a b>
+
+Send break (magic sysrq in Linux)
+
+=item B<Ctrl-a c>
+
+Switch between console and monitor
+
+=item B<Ctrl-a Ctrl-a>
+
+Send Ctrl-a
+
+=back
+
+
+The following options are specific to the PowerPC emulation:
+
+
+=over 4
+
+
+
+=item B<-g WxH[xDEPTH]>
+
+
+Set the initial VGA graphic mode. The default is 800x600x15.
+
+
+=back
+
+
+
+The following options are specific to the Sparc32 emulation:
+
+
+=over 4
+
+
+
+=item B<-g WxHx[xDEPTH]>
+
+
+Set the initial TCX graphic mode. The default is 1024x768x8, currently
+the only other possible mode is 1024x768x24.
+
+
+=item B<-prom-env string>
+
+
+Set OpenBIOS variables in NVRAM, for example:
+
+	
+	qemu-system-sparc -prom-env 'auto-boot?=false' \
+	 -prom-env 'boot-device=sd(0,2,0):d' -prom-env 'boot-args=linux single'
+
+
+
+=item B<-M [SS-5|SS-10|SS-20|SS-600MP|SS-2|SS-1000|SS-2000]>
+
+
+Set the emulated machine type. Default is SS-5.
+
+
+=back
+
+
+
+=head1 SEE ALSO
+
+The HTML documentation of QEMU for more precise information and Linux
+user mode emulator invocation.
+
+=head1 AUTHOR
+
+Fabrice Bellard
+

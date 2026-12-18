@@ -1,0 +1,19 @@
+audio/coreaudio.o: audio/coreaudio.c qemu-common.h config-host.h osdep.h \
+  bswap.h audio/audio.h audio/sys-queue.h audio/audio_int.h \
+  audio/mixeng.h
+
+qemu-common.h:
+
+config-host.h:
+
+osdep.h:
+
+bswap.h:
+
+audio/audio.h:
+
+audio/sys-queue.h:
+
+audio/audio_int.h:
+
+audio/mixeng.h:
