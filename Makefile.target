@@ -144,7 +144,7 @@ endif
 
 ifeq ($(ARCH),ppc)
 CPPFLAGS+= -D__powerpc__
-BASE_LDFLAGS+=-Wl,-T,$(SRC_PATH)/$(ARCH).ld
+#BASE_LDFLAGS+=-Wl,-T,$(SRC_PATH)/$(ARCH).ld #this is for linux only
 endif
 
 ifeq ($(ARCH),s390)
