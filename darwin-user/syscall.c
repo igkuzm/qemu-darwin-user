@@ -57,6 +57,31 @@
 
 #include "qemu.h"
 
+
+#include <mach/mig_errors.h>
+#include <mach/vm_map.h>
+
+static inline void swap_mig64(uint32_t *p)
+{
+    uint32_t lo = tswap32(p[0]);
+    uint32_t hi = tswap32(p[1]);
+    p[0] = hi;
+    p[1] = lo;
+}
+
+static inline int mach_prot_to_qemu(vm_prot_t prot)
+{
+    int flags = PAGE_VALID;
+    if (prot & VM_PROT_READ)
+        flags |= PAGE_READ;
+    if (prot & VM_PROT_WRITE)
+        flags |= PAGE_WRITE;
+    if (prot & VM_PROT_EXECUTE)
+        flags |= PAGE_EXEC;
+    return flags;
+}
+
+
 //#define DEBUG_SYSCALL
 
 #ifdef DEBUG_SYSCALL
@@ -317,13 +342,24 @@ static inline uint32_t target_mach_msg_trap(
     mach_msg_id_t msg_id;
     uint32_t ret = 0;
     int i;
-
+	
+	vm_address_t saved_addr = 0;
+	vm_size_t saved_size = 0;
+	vm_prot_t saved_prot = 0;
+	boolean_t saved_set_max = 0;
+	uint32_t  saved_list_count = 0;
+	
     swap_mach_msg(hdr, bswap_in);
 
     msg_id = hdr->msgh_id;
 
     print_description_msg_header(hdr);
 
+	// ---------------------
+	
+	
+	// -------------------		
+	
     ret = mach_msg_trap(hdr, options, send_size, rcv_size, rcv_name, time_out, notify);
 
     print_mach_msg_return(ret);
@@ -368,43 +404,27 @@ static inline uint32_t target_mach_msg_trap(
     switch (msg_id) {
         case 200: /* host_info */
         {
-            mig_reply_error_t *err = (mig_reply_error_t *)hdr;
-            struct {
-                uint32_t unknow1;
-                uint32_t max_cpus;
-                uint32_t avail_cpus;
-                uint32_t memory_size;
-                uint32_t cpu_type;
-                uint32_t cpu_subtype;
-            } *data = (void *)(err+1);
-
-            DPRINTF("maxcpu = 0x%x\n",   data->max_cpus);
-            DPRINTF("numcpu = 0x%x\n",   data->avail_cpus);
-            DPRINTF("memsize = 0x%x\n",  data->memory_size);
-
+            /* Leave payload in host (big-endian) order because NDR.int_rep == 0;
+			the i386 MIG stub in libSystem will bswap all fields automatically. */
+            uint32_t *body = (uint32_t *)((uint8_t *)hdr + 32);
+            if (body[0] == KERN_SUCCESS && body[1] >= 5) {
 #if defined(TARGET_I386)
-            data->cpu_type = CPU_TYPE_I386;
-            DPRINTF("cpu_type changed to 0x%x(i386)\n", data->cpu_type);
-            data->cpu_subtype = CPU_SUBTYPE_PENT;
-            DPRINTF("cpu_subtype changed to 0x%x(i386_pent)\n", data->cpu_subtype);
+                body[5] = CPU_TYPE_I386;
+                body[6] = CPU_SUBTYPE_PENT;
 #elif defined(TARGET_PPC)
-            data->cpu_type = CPU_TYPE_POWERPC;
-            DPRINTF("cpu_type changed to 0x%x(ppc)\n", data->cpu_type);
-            data->cpu_subtype = CPU_SUBTYPE_POWERPC_750;
-            DPRINTF("cpu_subtype changed to 0x%x(ppc_all)\n", data->cpu_subtype);
-#else
-# error target not supported
+                body[5] = CPU_TYPE_POWERPC;
+                body[6] = CPU_SUBTYPE_POWERPC_750;
 #endif
+            }
             break;
         }
         case 202: /* host_page_size */
-        {
-            mig_reply_error_t *err = (mig_reply_error_t *)hdr;
-            uint32_t *pagesize = (uint32_t *)(err+1);
-
-            DPRINTF("pagesize = %d\n", *pagesize);
+            /* Leave in host (big-endian) order; MIG stub swaps via NDR.int_rep == 0 */
             break;
-        }
+    
+// -----------
+
+// -----------        				
         default: break;
     }
 
@@ -1287,18 +1307,71 @@ struct sysctl_dir sysctls_unspec[] = {
     { 0, NULL, NULL, NULL }
 };
 
+void sysctl_cputype(uint32_t *oldp, int size)
+{
+#ifdef TARGET_I386
+    *oldp = tswap32(CPU_TYPE_I386);
+#else
+    *oldp = tswap32(CPU_TYPE_POWERPC);
+#endif
+}
+
+void sysctl_cpusubtype(uint32_t *oldp, int size)
+{
+#ifdef TARGET_I386
+    *oldp = tswap32(CPU_SUBTYPE_PENT);
+#else
+    *oldp = tswap32(CPU_SUBTYPE_POWERPC_750);
+#endif
+}
+
+void sysctl_hw_machine(char *oldp, int size)
+{
+#ifdef TARGET_I386
+    if (oldp && size > 0) {
+        strncpy(oldp, "i386", size);
+        oldp[size - 1] = '\0';
+    }
+#endif
+}
+
 struct sysctl_dir sysctls_kern[] = {
-    ENTRYE(KERN_TRANSLATE,          "translate",    sysctl_translate), /* 44 */
-    ENTRYE(KERN_EXEC,               "exec",         sysctl_exec), /* 45 */
-    ENTRYE(KERN_USRSTACK32,          "KERN_USRSTACK32", sysctl_usrstack), /* 35 */
-    ENTRYE(KERN_SHREG_PRIVATIZABLE,  "KERN_SHREG_PRIVATIZABLE", sysctl_tswap32s), /* 54 */
+    ENTRYE(KERN_OSTYPE,             "ostype",                  no_swap),
+    ENTRYE(KERN_OSRELEASE,          "osrelease",               no_swap),
+    ENTRYE(KERN_OSREV,              "osrev",                   sysctl_tswap32s),
+    ENTRYE(KERN_VERSION,            "version",                 no_swap),
+    ENTRYE(KERN_MAXVNODES,          "maxvnodes",               sysctl_tswap32s),
+    ENTRYE(KERN_MAXPROC,            "maxproc",                 sysctl_tswap32s),
+    ENTRYE(KERN_MAXFILES,           "maxfiles",                sysctl_tswap32s),
+    ENTRYE(KERN_ARGMAX,             "argmax",                  sysctl_tswap32s),
+    ENTRYE(KERN_HOSTNAME,           "hostname",                no_swap),
+    ENTRYE(KERN_HOSTID,             "hostid",                  sysctl_tswap32s),
+    ENTRYE(KERN_USRSTACK32,         "KERN_USRSTACK32",         sysctl_usrstack),
+    ENTRYE(KERN_TRANSLATE,          "translate",               sysctl_translate),
+    ENTRYE(KERN_EXEC,               "exec",                    sysctl_exec),
+    ENTRYE(KERN_SHREG_PRIVATIZABLE, "KERN_SHREG_PRIVATIZABLE", sysctl_tswap32s),
     { 0, NULL, NULL, NULL }
 };
 
 struct sysctl_dir sysctls_hw[] = {
-    ENTRYE(HW_NCPU, "ncpud", sysctl_tswap32s),
-    ENTRYE(104, "104", no_swap),
-    ENTRYE(105, "105", no_swap),
+    ENTRYE(HW_MACHINE,      "machine",    sysctl_hw_machine),
+    ENTRYE(HW_MODEL,        "model",      no_swap),
+    ENTRYE(HW_NCPU,         "ncpu",       sysctl_tswap32s),
+    ENTRYE(HW_BYTEORDER,    "byteorder",  sysctl_tswap32s),
+    ENTRYE(HW_PHYSMEM,      "physmem",    sysctl_tswap32s),
+    ENTRYE(HW_USERMEM,      "usermem",    sysctl_tswap32s),
+    ENTRYE(HW_PAGESIZE,     "pagesize",   sysctl_tswap32s),
+    ENTRYE(HW_VECTORUNIT,   "vectorunit", sysctl_tswap32s),
+    ENTRYE(HW_CACHELINE,    "cacheline",  sysctl_tswap32s),
+    ENTRYE(HW_L1ICACHESIZE, "l1icache",   sysctl_tswap32s),
+    ENTRYE(HW_L1DCACHESIZE, "l1dcache",   sysctl_tswap32s),
+    ENTRYE(HW_L2SETTINGS,   "l2settings", sysctl_tswap32s),
+    ENTRYE(HW_L2CACHESIZE,  "l2cache",    sysctl_tswap32s),
+    ENTRYE(HW_TB_FREQ,      "tbfreq",     sysctl_tswap32s),
+    ENTRYE(HW_BUS_FREQ,     "busfreq",    sysctl_tswap32s),
+    ENTRYE(HW_CPU_FREQ,     "cpufreq",    sysctl_tswap32s),
+    ENTRYE(104,             "cputype",    sysctl_cputype),
+    ENTRYE(105,             "cpusubtype", sysctl_cpusubtype),
     { 0, NULL, NULL, NULL }
 };
 
@@ -1364,36 +1437,31 @@ static inline void print_syctl(int * mib, int count)
     DPRINTF("\n");
 }
 
-long do___sysctl(int * name, uint32_t namelen, void * oldp, size_t * oldlenp, void * newp, size_t newlen  /* ignored */)
+long do___sysctl(int *name, uint32_t namelen, void *oldp, size_t *oldlenp, void *newp, size_t newlen)
 {
     long ret = 0;
-    int i;
-    DPRINTF("sysctl(%p, 0x%x, %p, %p, %p, 0x%lx)\n",
-            name, namelen, oldp, oldlenp, newp, newlen);
-    if(name) {
-        i = 0;
-        do { tswap32s( name + i); } while (++i < namelen);
-        print_syctl(name, namelen);
-        //bswap_syctl(name, namelen, newp, newlen);
-        tswap32s((uint32_t*)oldlenp);
+    int host_name[CTL_MAXNAME];
+    size_t host_oldlen = 0;
+    uint32_t i;
+	
+    if (!name || namelen == 0 || namelen > CTL_MAXNAME)
+        return -EINVAL;
+	
+    for (i = 0; i < namelen; i++)
+        host_name[i] = tswap32(name[i]);
+	
+    if (oldlenp)
+        host_oldlen = tswap32(*(uint32_t *)oldlenp);
+	
+    ret = get_errno(sysctl(host_name, namelen, oldp, oldlenp ? &host_oldlen : NULL, newp, newlen));
+	
+    if (!is_error(ret) && oldp && host_oldlen > 0) {
+        bswap_syctl(host_name, namelen, oldp, host_oldlen);
     }
-
-    if(name) /* Sometimes sysctl is called with no arg1, ignore */
-        ret = get_errno(sysctl(name, namelen, oldp, oldlenp, newp, newlen));
-
-#if defined(TARGET_I386) ^ defined(__i386__) || defined(TARGET_PPC) ^ defined(__ppc__)
-    if (!is_error(ret) && bswap_syctl(name, namelen, oldp, *oldlenp) != 0) {
-        return -ENOTDIR;
-    }
-#endif
-
-    if(name) {
-        //bswap_syctl(name, namelen, newp, newlen);
-        tswap32s((uint32_t*)oldlenp);
-
-        i = 0;
-        do { tswap32s( name + i); } while (++i < namelen);
-    }
+	
+    if (oldlenp)
+        *(uint32_t *)oldlenp = tswap32((uint32_t)host_oldlen);
+	
     return ret;
 }
 

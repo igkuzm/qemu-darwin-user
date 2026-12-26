@@ -656,43 +656,52 @@ void cpu_loop(CPUX86State *env)
             gdb_handlesig (env, SIGBUS);
             queue_signal(info.si_signo, &info);
             break;
-      case EXCP0D_GPF:
-            {
-                uint8_t *opc = (uint8_t *)g2h(env->eip);
-                /* –Я–µ—А–µ—Е–≤–∞—В—Л–≤–∞–µ–Љ lcall $0x3b, $0x0 (Thread syscall) */
-                if (opc[0] == 0x9a &&
-                    opc[1] == 0x00 && opc[2] == 0x00 &&
-                    opc[3] == 0x00 && opc[4] == 0x00 &&
-                    opc[5] == 0x3b && opc[6] == 0x00) {
-                    env->old_exception = -1;
-                    env->eip += 7;
-                    ret = do_thread_syscall(env, env->regs[R_EAX],
-                                            *(params + 1), *(params + 2),
-                                            *(params + 3), *(params + 4),
-                                            *(params + 5), *(params + 6),
-                                            *(params + 7), *(params + 8));
-                    set_error(env, ret);
-                    break;
-                }
-                /* –Я–µ—А–µ—Е–≤–∞—В—Л–≤–∞–µ–Љ lcall $0x2b, $0x0 –Є–ї–Є $0x27, $0x0 (Unix/BSD syscall) */
-                if (opc[0] == 0x9a &&
-                    opc[1] == 0x00 && opc[2] == 0x00 &&
-                    opc[3] == 0x00 && opc[4] == 0x00 &&
-                    (opc[5] == 0x2b || opc[5] == 0x27) && opc[6] == 0x00) {
-                    env->old_exception = -1;
-                    env->eip += 7;
-                    ret = do_unix_syscall(env, env->regs[R_EAX]);
-                    set_error(env, ret);
-                    break;
-                }
-            }
-            info.si_signo = SIGSEGV;
-            info.si_errno = 0;
-            info.si_code = SEGV_NOOP;
-            info.si_addr = 0;
-            gdb_handlesig (env, SIGSEGV);
-            queue_signal(info.si_signo, &info);
-            break;
+	    case EXCP0D_GPF:
+		  {
+			  uint8_t *opc = (uint8_t *)g2h(env->eip);
+			  if (opc[0] == 0x9a &&
+				  opc[1] == 0x00 && opc[2] == 0x00 &&
+				  opc[3] == 0x00 && opc[4] == 0x00 &&
+				  opc[6] == 0x00) {
+				  uint8_t sel = opc[5];
+				  if (sel == 0x07) { /* Mach syscall: lcall $0x7, $0x0 */
+					  env->old_exception = -1;
+					  env->eip += 7;
+					  ret = do_mach_syscall(env, env->regs[R_EAX],
+											*(params + 1), *(params + 2),
+											*(params + 3), *(params + 4),
+											*(params + 5), *(params + 6),
+											*(params + 7), *(params + 8));
+					  set_error(env, ret);
+					  break;
+				  }
+				  if (sel == 0x27 || sel == 0x2b) { /* Unix syscall: lcall $0x27/$0x2b, $0x0 */
+					  env->old_exception = -1;
+					  env->eip += 7;
+					  ret = do_unix_syscall(env, env->regs[R_EAX]);
+					  set_error(env, ret);
+					  break;
+				  }
+				  if (sel == 0x3b) { /* Thread syscall: lcall $0x3b, $0x0 */
+					  env->old_exception = -1;
+					  env->eip += 7;
+					  ret = do_thread_syscall(env, env->regs[R_EAX],
+											  *(params + 1), *(params + 2),
+											  *(params + 3), *(params + 4),
+											  *(params + 5), *(params + 6),
+											  *(params + 7), *(params + 8));
+					  set_error(env, ret);
+					  break;
+				  }
+			  }
+		  }
+			info.si_signo = SIGSEGV;
+			info.si_errno = 0;
+			info.si_code = SEGV_NOOP;
+			info.si_addr = 0;
+			gdb_handlesig (env, SIGSEGV);
+			queue_signal(info.si_signo, &info);
+			break;
 
 
         case EXCP0E_PAGE:
@@ -960,33 +969,6 @@ int main(int argc, char **argv)
     bzero(ldt_table, LDT_TABLE_SIZE * sizeof(ldt_table[0]));
     env->ldt.base = (uint32_t) ldt_table;
     env->ldt.limit = sizeof(ldt_table) - 1;
-
-    /* –Ґ—А–∞–Љ–њ–ї–Є–љ –і–ї—П lcall $0x7, $0x0 (Mach syscall) -> int 0x81; ret */
-    char *mach_gate = malloc(16);
-    page_set_flags((int)mach_gate, (int)mach_gate + 16, PROT_EXEC | PROT_READ | PAGE_VALID);
-    mach_gate[0] = 0xcd; mach_gate[1] = 0x81; /* int 0x81 */
-    mach_gate[2] = 0xc3;                      /* ret (near return!) */
-
-    /* –Ґ—А–∞–Љ–њ–ї–Є–љ –і–ї—П lcall $0x27, $0x0 (Unix syscall) -> int 0x80; ret */
-    char *unix_gate = malloc(16);
-    page_set_flags((int)unix_gate, (int)unix_gate + 16, PROT_EXEC | PROT_READ | PAGE_VALID);
-    unix_gate[0] = 0xcd; unix_gate[1] = 0x80; /* int 0x80 */
-    unix_gate[2] = 0xc3;                      /* ret (near return!) */
-
-    /* –Ґ—А–∞–Љ–њ–ї–Є–љ –і–ї—П lcall $0x3b, $0x0 (Thread syscall) -> int 0x82; ret */
-    char *thread_gate = malloc(16);
-    page_set_flags((int)thread_gate, (int)thread_gate + 16, PROT_EXEC | PROT_READ | PAGE_VALID);
-    thread_gate[0] = 0xcd; thread_gate[1] = 0x82; /* int 0x82 */
-    thread_gate[2] = 0xc2;                        /* ret */
-    thread_gate[3] = 0x04;                        /* ret */
-    thread_gate[4] = 0x00;                        /* ret */
-
-		
-
-/* –Ч–∞–њ–Є—Б—Л–≤–∞–µ–Љ 32-–±–Є—В–љ—Л–µ Call Gates (—В–Є–њ 0x0c, DPL=3) –≤ LDT[0] –Є LDT[4] */
-set_gate(ldt_table + 0, 0x0c, 3, (unsigned long)mach_gate, __USER_CS);
-set_gate(ldt_table + 4, 0x0c, 3, (unsigned long)unix_gate, __USER_CS);
-		
 
     write_dt(ldt_table + 2, 0, 0xfffff,
              DESC_G_MASK | DESC_B_MASK | DESC_P_MASK | DESC_S_MASK |
